@@ -215,6 +215,7 @@ var coreFileSubsystem = map[string]coreSubsystem{
 	"element.go":                subReconciler,
 	"focus.go":                  subReconciler,
 	"follow.go":                 subReconciler,
+	"modalfocus.go":             subReconciler,
 	"handon.go":                 subReconciler,
 	"history.go":                subReconciler,
 	"hit.go":                    subReconciler,

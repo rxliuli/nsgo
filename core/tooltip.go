@@ -216,6 +216,19 @@ func tooltipText(root *node) string {
 	return text.String()
 }
 
+// plainTooltip reports whether the tooltip under root says all it shows in text: views and texts alone, without an image, a field or a view placed in a text.
+func plainTooltip(root *node) bool {
+	for _, c := range root.children {
+		if c.deleted || c.kind != 0 && c.hoist == nil && (c.props.ElementsHidden || c.style.Display == DisplayNone || c.style.Visibility == VisibilityHidden) {
+			continue
+		}
+		if c.kind != 0 && c.kind != driver.KindView && c.kind != driver.KindText || c.text != nil && c.text.attachments > 0 || !plainTooltip(c) {
+			return false
+		}
+	}
+	return true
+}
+
 // tooltipTargets unwraps a trigger's decorative containers, so a tooltip around a button describes that button, rather than an anonymous wrapper.
 func tooltipTargets(anchor *node) []*node {
 	var targets []*node
@@ -283,7 +296,7 @@ func (t *Tree) updateTooltipDescriptions() {
 	}
 	t.tooltipsDirty = false
 	live := t.tooltips[:0]
-	next := make(map[*node]string)
+	next, names := make(map[*node]string), make(map[*node]bool)
 	for _, anchor := range t.tooltips {
 		if anchor.deleted || anchor.tip == nil {
 			continue
@@ -293,8 +306,11 @@ func (t *Tree) updateTooltipDescriptions() {
 			continue
 		}
 		if text := tooltipText(anchor.tip.content); text != "" {
-			for _, target := range tooltipTargets(anchor) {
-				next[target] = text
+			targets := tooltipTargets(anchor)
+			// A tooltip around several controls names none of them.
+			plain := len(targets) == 1 && plainTooltip(anchor.tip.content)
+			for _, target := range targets {
+				next[target], names[target] = text, plain
 			}
 		}
 	}
@@ -302,19 +318,19 @@ func (t *Tree) updateTooltipDescriptions() {
 	t.tooltips = live
 	for _, n := range t.described {
 		if !n.deleted && next[n] == "" && n.tooltipDescription != "" {
-			n.nodeExtra.tooltipDescription = ""
+			n.nodeExtra.tooltipDescription, n.nodeExtra.tooltipNames = "", false
 			t.touch(n)
 		}
 	}
 	clear(t.described)
 	t.described = t.described[:0]
 	for n, text := range next {
-		if text != n.tooltipDescription {
-			n.ownExtra().tooltipDescription = text
+		if text != n.tooltipDescription || names[n] != n.tooltipNames {
+			n.ownExtra().tooltipDescription, n.ownExtra().tooltipNames = text, names[n]
 			t.touch(n)
 		}
 		// The tooltip can stay unchanged while the trigger's visible name changes to or from the same words.
-		if n.sentProps().Description != n.sent.props.Description {
+		if p := n.sentProps(); p.Description != n.sent.props.Description || p.Label != n.sent.props.Label {
 			t.touch(n)
 		}
 		t.described = append(t.described, n)

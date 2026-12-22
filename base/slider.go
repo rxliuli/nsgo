@@ -127,9 +127,10 @@ type Slider struct {
 	// ThumbTestID and StartThumbTestID name the thumb, on a range the
 	// end's, and a range's start.
 	ThumbTestID, StartThumbTestID string
-	// OnLayout and Tooltip are its view's, as a core.View's.
-	OnLayout func(core.Bounds)
-	Tooltip  core.Node
+	// OnLayout, OnFocusIn, OnFocusOut and Tooltip are its view's, as a core.View's.
+	OnLayout              func(core.Bounds)
+	OnFocusIn, OnFocusOut func()
+	Tooltip               core.Node
 }
 
 // sliderDrag is a pointer's drag, from the grant to the release.
@@ -544,6 +545,6 @@ func (s Slider) Render(cx *core.Scope) core.Node {
 		Children: parts}
 	track := core.View{Class: s.TrackClass, Style: core.Style{Group: "slider-track"}.Merge(s.TrackStyle), PartStates: part, NoFocus: true,
 		Responder: c.responder(c.pressTrack), Children: []core.Node{indicator}}
-	return core.View{Class: s.Class, Style: s.Style, StyleFunc: s.StyleFunc, Disabled: s.Disabled, Invalid: s.Invalid, TestID: s.TestID, OnLayout: s.OnLayout, Tooltip: s.Tooltip,
+	return core.View{Class: s.Class, Style: s.Style, StyleFunc: s.StyleFunc, Disabled: s.Disabled, Invalid: s.Invalid, TestID: s.TestID, OnLayout: s.OnLayout, OnFocusIn: s.OnFocusIn, OnFocusOut: s.OnFocusOut, Tooltip: s.Tooltip,
 		Children: append([]core.Node{track, keys}, s.Children...)}
 }

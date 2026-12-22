@@ -479,6 +479,9 @@ func (t *Tree) commitRound() {
 		t.resolve(t.view, textFields{Language: lang}, false)
 	}
 	t.updateTooltipDescriptions()
+	if len(t.yielding) > 0 {
+		t.updateYielding()
+	}
 	// System headers cover what the stacks' places decide.
 	for range 2 {
 		if t.nav == nil || !t.nav.sizeHeaders(t) {
@@ -1540,7 +1543,7 @@ func (t *Tree) emitParts(n *node) bool {
 			in.deferredSelection = nil
 			t.commands = append(t.commands, driver.MountItem{Kind: driver.ItemSelection, ID: n.id, Selection: sel})
 		}
-		if first && !t.remounting && in.autoFocus && !n.hidden && t.mayMoveFocus(n.owner) {
+		if first && !t.remounting && in.autoFocus && !n.hidden && takesAskedFocus(n) && t.mayMoveFocus(n.owner) {
 			t.command(driver.ItemFocus, n)
 		}
 		t.reportContentSize(n)
@@ -1573,6 +1576,9 @@ func (t *Tree) emitParts(n *node) bool {
 				NoCloseOnSwipe: m.NoCloseOnSwipe, Orientations: m.IOS.SupportedOrientations,
 				NoCloseOnEscape: m.NoCloseOnEscape, NoCloseOnBackdropPress: m.NoCloseOnBackdropPress,
 				StatusBarTranslucent: m.Android.StatusBarTranslucent}})
+			if !n.hidden {
+				t.focusModal(n)
+			}
 		}
 	case n.canvas != nil:
 		if cn := n.canvas; cn.fresh && cn.drawing != nil && !t.holdPixels(n, drawingFramesStale(cn.drawing, cn.frames)) {

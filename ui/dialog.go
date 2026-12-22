@@ -22,7 +22,9 @@ type Dialog struct {
 	// OnClose follows it being gone, once its motion ended.
 	OnClose func()
 	// OnConfirm is the default action Return runs before it closes with ReasonSelect, as base.Dialog's.
-	OnConfirm       func()
+	OnConfirm func()
+	// NoAutoFocus opens it with no control focused, as base.Dialog's.
+	NoAutoFocus     bool
 	Title           string
 	TitleFunc       func() string
 	Description     string
@@ -160,7 +162,7 @@ func (d Dialog) render(cx *core.Scope, compact bool) core.Node {
 				return core.Style{FlexGrow: share(part), MinHeight: core.Pt(0)}
 			}}
 	}
-	return base.Dialog{Open: d.Open, OnOpenChange: d.OnOpenChange, OnClose: d.OnClose, OnConfirm: d.OnConfirm, Animation: core.ModalNone, NoCloseOnEscape: d.NoCloseOnEscape,
+	return base.Dialog{Open: d.Open, OnOpenChange: d.OnOpenChange, OnClose: d.OnClose, OnConfirm: d.OnConfirm, NoAutoFocus: d.NoAutoFocus, Animation: core.ModalNone, NoCloseOnEscape: d.NoCloseOnEscape,
 		Role: d.Role, Label: label, LabelFunc: labelFunc, AccessibilityDescription: d.Description, AccessibilityDescriptionFunc: d.DescriptionFunc,
 		NoCloseOnBackdropPress: d.NoCloseOnBackdropPress, BackdropStyle: core.Style{Transition: dialogFade},
 		BackdropStyleFunc:     func() core.Style { return d.backdropStyle(FinOf(cx).Scrim().Style()) },
