@@ -38,6 +38,7 @@ type Env struct {
 	screenColor, speech                            *Signal[bool]
 	audio, speak, gamepads                         *Signal[bool]
 	gpu                                            *Signal[bool]
+	canvasShaders                                  *Signal[bool]
 	audioSchedule                                  *Signal[bool]
 	hapticPatterns                                 *Signal[bool]
 	clipboardItems                                 *Signal[bool]
@@ -201,6 +202,7 @@ func newEnv(cx *Scope, app *Env) *Env {
 		speak:                     f(),
 		gamepads:                  f(),
 		gpu:                       f(),
+		canvasShaders:             f(),
 		camera:                    f(),
 		scanCode:                  f(),
 		cameraPreview:             f(),
@@ -584,6 +586,9 @@ func (e *Env) applyGroup(group driver.EnvLazy, v Environment, seed bool) {
 		} else {
 			e.frontmost.Set(v.FrontmostApp)
 		}
+	}
+	if group&driver.EnvLazyCanvasShaders != 0 {
+		setBool(e.canvasShaders, v.CanvasShaders)
 	}
 }
 

@@ -154,7 +154,7 @@ img, err := nsgotest.Render(app.Find("id:score").Drawing, core.Size{Width: 600, 
 
 - `nsgotest.PlatformTextEngine()` uses the system's real text metrics on desktops.
 - `GPUReadPixels` reads a GPU view's pixels; the software GPU is exact on one architecture, so allow a small tolerance across machines.
-- `nsgotest.NoGPU()` tests the fallback without a GPU.
+- `nsgotest.NoGPU()` tests the fallback without a GPU, and `nsgotest.NoCanvasShaders()` the one for canvases that cannot shade (`Env.SupportsCanvasShaders`).
 - `nsgotest.TranslateShader` checks a shader compiles for every backend.
 
 Compute passes and `Device.ReadBuffer` run on the software renderer and on a `gpu.HardwareRenderer` on macOS and iOS (Metal), Windows (OpenGL 4.3+ via WGL, falling back to Direct3D 11 feature level 11_0+), and Linux (OpenGL 4.3+ / OpenGL ES 3.1+), whose devices report `SupportsCompute()`; elsewhere a hardware renderer reports it false, so check it and fall back to the software renderer. Set `PreciseMath: true` on `gpu.ComputePipelineDesc` or `gpu.PipelineDesc` when a shader relies on IEEE-754 NaN/infinity comparisons or non-contracted multiply-add (Metal compiles with safe math and `#pragma STDC FP_CONTRACT OFF`, Direct3D 11 with `D3DCOMPILE_IEEE_STRICTNESS`, desktop OpenGL 4.3+ with GLSL `precise` qualifiers, and the software renderer always follows IEEE-754).

@@ -804,6 +804,8 @@ type App struct {
 	clicks        uint32
 	// noGPU disables Env.SupportsGPU() in headless mode (NoGPU).
 	noGPU bool
+	// noCanvasShaders disables Env.SupportsCanvasShaders() in headless mode (NoCanvasShaders).
+	noCanvasShaders bool
 	// noGPUCompute disables compute shaders and storage buffers (NoGPUCompute).
 	noGPUCompute bool
 	gpuViews     map[driver.NodeID]*gpuViewState
@@ -1128,6 +1130,7 @@ func start(t testing.TB, view func(cx *core.Scope) core.Node, fn func(app *core.
 	} else {
 		env.GPU = false
 	}
+	env.CanvasShaders = !a.noCanvasShaders
 	a.env = &env
 	env.ClipboardItems = true
 	env.ClipboardFiles = true

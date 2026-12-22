@@ -1541,6 +1541,10 @@ func (macEnvProbe) ProbeEnv(_ uint32, group driver.EnvLazy, env *driver.Environm
 			env.GPU = apple.GPUSupported()
 			macProbed.Or(uint32(driver.EnvLazyGPU))
 		}
+		if group&driver.EnvLazyCanvasShaders != 0 {
+			env.CanvasShaders = apple.GPUSupported()
+			macProbed.Or(uint32(driver.EnvLazyCanvasShaders))
+		}
 		if group&driver.EnvLazyStore != 0 {
 			env.Purchases = apple.PurchasesAvailable()
 			env.CanRequestReview = apple.ReviewAvailable()
@@ -1642,6 +1646,14 @@ func (s *surface) buildEnvironment(lazy bool) driver.Environment {
 		gpuOK = apple.GPUSupported()
 	}
 
+	// Canvases shade through Metal (apple.EnableCanvasShaders).
+	var canvasShadersOK bool
+	if lazy && probed&driver.EnvLazyCanvasShaders == 0 {
+		lazyMask |= driver.EnvLazyCanvasShaders
+	} else {
+		canvasShadersOK = apple.GPUSupported()
+	}
+
 	var purchasesOK, reviewOK, gameOK bool
 	if lazy && probed&driver.EnvLazyStore == 0 {
 		lazyMask |= driver.EnvLazyStore
@@ -1712,6 +1724,7 @@ func (s *surface) buildEnvironment(lazy bool) driver.Environment {
 		Audio:                   apple.AudioAvailable(),
 		Gamepads:                true,
 		GPU:                     gpuOK,
+		CanvasShaders:           canvasShadersOK,
 		AudioSchedule:           apple.AudioAvailable(),
 		CanSendInput:            true,
 		WebInputFeatures:        driver.WebInputFeaturesAll,
