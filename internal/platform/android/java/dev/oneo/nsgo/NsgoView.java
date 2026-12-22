@@ -5873,7 +5873,9 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
             l.copyFrom(n.shown);
         }
         if (n.keyframer != null) {
-            l = n.keyframes.apply(l, (float) n.keyframer.getAnimatedValue(), n.view.getWidth(), n.view.getHeight());
+            ValueAnimator k = n.keyframer;
+            float x = n.keyframes.shown(k.isStarted(), k.isRunning(), (float) k.getAnimatedValue());
+            if (x >= 0) l = n.keyframes.apply(l, x, n.view.getWidth(), n.view.getHeight());
         }
         if (l.cameraDistance == 0 && n.up != null && n.up.shown != null && n.up.shown.childPerspective > 0) {
             // Seen in its parent's perspective, about its own pivot.
@@ -8759,7 +8761,8 @@ public class NsgoView extends FrameLayout implements NsgoEngine.Listener {
         a.setInterpolator(new LinearInterpolator());
         a.setRepeatCount(keyframes.iterations > 0 ? keyframes.iterations - 1 : ValueAnimator.INFINITE);
         a.addUpdateListener(v -> paint(n));
-        if (keyframes.fades()) a.addListener(settled(n, a, () -> {}));
+        // Its end leaves the look its fill says, and a fade's lets the view fade through a layer again.
+        if (keyframes.iterations > 0 || keyframes.fades()) a.addListener(settled(n, a, () -> {}));
         n.keyframer = a;
         a.start();
         if (keyframes.iterations <= 0) {

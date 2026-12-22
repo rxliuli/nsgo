@@ -149,6 +149,7 @@ func writeKeyframes(w *writer, a driver.KeyframeAnimation) {
 	w.u32(uint32(max(d.Milliseconds(), 0)))
 	w.u32(uint32(max(a.Delay.Milliseconds(), 0)))
 	w.u32(uint32(max(a.Iterations, 0)))
+	w.byte(byte(a.Fill))
 	w.byte(byte(len(frames)))
 	for _, k := range frames {
 		w.floats(k.Offset, k.Opacity, k.Scale, k.Rotate, k.TranslateX, k.TranslateY, k.Easing.X1, k.Easing.Y1, k.Easing.X2, k.Easing.Y2)

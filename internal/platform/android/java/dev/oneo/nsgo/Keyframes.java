@@ -12,8 +12,13 @@ import java.util.Arrays;
  * to the next.
  */
 final class Keyframes {
+    /** driver.KeyframeFill's values. */
+    static final int FILL_NONE = 0, FILL_FORWARDS = 1, FILL_BACKWARDS = 2, FILL_BOTH = 3;
+
     long duration, delay;
     int iterations;
+    /** What the view shows during the delay and after the last iteration, as driver.KeyframeFill. */
+    int fill;
     /** Each step: offset, opacity, scale, rotate, translateX, translateY, then its easing's x1, y1, x2, y2. */
     float[][] steps = new float[0][];
     private PathInterpolator[] easings = new PathInterpolator[0];
@@ -23,6 +28,7 @@ final class Keyframes {
         k.duration = in.readInt() & 0xffffffffL;
         k.delay = in.readInt() & 0xffffffffL;
         k.iterations = in.readInt();
+        k.fill = in.readUnsignedByte();
         k.steps = new float[in.readUnsignedByte()][10];
         k.easings = new PathInterpolator[k.steps.length];
         for (int i = 0; i < k.steps.length; i++) {
@@ -50,6 +56,13 @@ final class Keyframes {
         return false;
     }
 
+    /** The fraction of a cycle the view shows while an animator with value, started and running runs the steps, or -1 for its own look: started but not running is the delay, where a backwards fill shows the first step, and neither is the end, where a forwards fill keeps the last. */
+    float shown(boolean started, boolean running, float value) {
+        if (running) return value;
+        if (started) return fill == FILL_BACKWARDS || fill == FILL_BOTH ? 0 : -1;
+        return fill == FILL_FORWARDS || fill == FILL_BOTH ? 1 : -1;
+    }
+
     /** The look l shows at fraction x of a cycle on a view width by height pixels, over its own. */
     Look apply(Look l, float x, int width, int height) {
         for (int i = 1; i < steps.length; i++) {
@@ -74,7 +87,7 @@ final class Keyframes {
     public boolean equals(Object o) {
         if (!(o instanceof Keyframes)) return false;
         Keyframes k = (Keyframes) o;
-        return duration == k.duration && delay == k.delay && iterations == k.iterations
+        return duration == k.duration && delay == k.delay && iterations == k.iterations && fill == k.fill
                 && Arrays.deepEquals(steps, k.steps);
     }
 

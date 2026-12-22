@@ -17,6 +17,7 @@ public final class KeyframesCheck {
                 out.writeLong(frames.duration);
                 out.writeLong(frames.delay);
                 out.writeInt(frames.iterations);
+                out.writeInt(frames.fill);
                 out.writeInt(frames.steps.length);
                 for (float[] step : frames.steps) {
                     for (float field : step) out.writeFloat(field);
@@ -32,17 +33,29 @@ public final class KeyframesCheck {
                 base.translateY = in.readFloat();
                 int samples = in.readInt();
                 for (int j = 0; j < samples; j++) {
-                    Look sampled = frames.apply(base, in.readFloat(), width, height);
-                    out.writeFloat(sampled.opacity);
-                    out.writeFloat(sampled.scaleX);
-                    out.writeFloat(sampled.scaleY);
-                    out.writeFloat(sampled.rotation);
-                    out.writeFloat(sampled.translateX);
-                    out.writeFloat(sampled.translateY);
+                    write(out, frames.apply(base, frames.shown(true, true, in.readFloat()), width, height));
                 }
+                // The look during the delay, before the animator runs, and after it ended.
+                write(out, sample(frames, base, true, width, height));
+                write(out, sample(frames, base, false, width, height));
             }
             if (in.read() != -1) throw new IOException("unread keyframe fixture data");
         }
+    }
+
+    /** The look an animator that started, and has not ended, or has, shows as NsgoView.paint applies it. */
+    private static Look sample(Keyframes frames, Look base, boolean started, int width, int height) {
+        float x = frames.shown(started, false, 0.5f);
+        return x >= 0 ? frames.apply(base, x, width, height) : base;
+    }
+
+    private static void write(DataOutputStream out, Look look) throws IOException {
+        out.writeFloat(look.opacity);
+        out.writeFloat(look.scaleX);
+        out.writeFloat(look.scaleY);
+        out.writeFloat(look.rotation);
+        out.writeFloat(look.translateX);
+        out.writeFloat(look.translateY);
     }
 
     public static float interpolate(float x1, float y1, float x2, float y2, float x) {
