@@ -628,6 +628,47 @@ func decodeSound(path string, max time.Duration, maxDecodedBytes int64) (*decode
 		driver.AudioEvent{Phase: driver.AudioLoaded, Duration: duration, Bytes: int64(decoded) * bytesPerFrame}, "", ""
 }
 
+// fadeInBuffers is what a playback of buffer, a sound in format, with a FadeIn of fade at rate plays before the sound itself, retained: a copy of its first frames faded in and, when the copy ends inside the sound, the rest of it. A playback that loops goes on with the whole sound after them; one that does not needs nothing more. It is none without a FadeIn or when there is no memory for them, which plays the sound as it is.
+func fadeInBuffers(buffer, format objc.ID, fade time.Duration, rate float32, loop bool) []objc.ID {
+	n := driver.SoundFadeFrames(fade, objc.Send[float64](format, sel("sampleRate")), rate)
+	channels := int(objc.Send[uint32](format, sel("channelCount")))
+	total := int(objc.Send[uint32](buffer, sel("frameLength")))
+	if n <= 0 || channels == 0 || total == 0 {
+		return nil
+	}
+	// The processing format AVAudioFile decodes into is deinterleaved float.
+	src := unsafe.Slice(objc.Send[**float32](buffer, sel("floatChannelData")), channels)
+	heads, rest := make([][]float32, channels), 0
+	for c := range channels {
+		heads[c], rest = driver.SoundFadeHead(unsafe.Slice(src[c], total), 1, n, loop)
+	}
+	pcm := func(frames int, fill func(c int, dst []float32)) objc.ID {
+		b := objc.ID(Class("AVAudioPCMBuffer")).Send(sel("alloc")).Send(sel("initWithPCMFormat:frameCapacity:"), format, uint32(frames))
+		if b == 0 {
+			return 0
+		}
+		b.Send(sel("setFrameLength:"), uint32(frames))
+		dst := unsafe.Slice(objc.Send[**float32](b, sel("floatChannelData")), channels)
+		for c := range channels {
+			fill(c, unsafe.Slice(dst[c], frames))
+		}
+		return b
+	}
+	head := pcm(len(heads[0]), func(c int, dst []float32) { copy(dst, heads[c]) })
+	if head == 0 {
+		return nil
+	}
+	if rest == 0 || rest >= total {
+		return []objc.ID{head}
+	}
+	tail := pcm(total-rest, func(c int, dst []float32) { copy(dst, unsafe.Slice(src[c], total)[rest:]) })
+	if tail == 0 {
+		head.Send(sel("release"))
+		return nil
+	}
+	return []objc.ID{head, tail}
+}
+
 // audioFileURL is the file NSURL of path, 0 for a path no NSURL can name: one that is not UTF-8, as Apple's file systems name files, or holds a NUL, for which NSString gives nothing and NSURL would raise.
 func audioFileURL(path string) objc.ID {
 	if path == "" || !utf8.ValidString(path) || strings.IndexByte(path, 0) >= 0 {
@@ -932,7 +973,7 @@ func (a *Audio) play(id uint32, r *driver.AudioRequest) {
 		v.format = s.format.Send(sel("retain"))
 	}
 	buffer, format := s.buffer, s.format
-	rate, volume, pan, loop, startAt := r.Rate, r.Volume, r.Pan, r.Loop, r.StartAt
+	rate, volume, pan, loop, startAt, fadeIn := r.Rate, r.Volume, r.Pan, r.Loop, r.StartAt, r.FadeIn
 	if a.mono {
 		pan = 0
 	}
@@ -964,11 +1005,22 @@ func (a *Audio) play(id uint32, r *driver.AudioRequest) {
 		})
 		// A looping buffer completes only as the node stops, after finishVoice has let its playback go.
 		const loops, playedBack = 1, 2 // AVAudioPlayerNodeBufferLoops, AVAudioPlayerNodeCompletionDataPlayedBack
-		options := uint(0)
-		if loop {
-			options = loops
+		// A FadeIn plays faded copies of the sound's start first, after which one that loops repeats the whole buffer; the player keeps what it schedules.
+		buffers := fadeInBuffers(buffer, format, fadeIn, rate, loop)
+		if loop || len(buffers) == 0 {
+			buffers = append(buffers, buffer.Send(sel("retain")))
 		}
-		v.player.Send(sel("scheduleBuffer:atTime:options:completionCallbackType:completionHandler:"), buffer, objc.ID(0), options, playedBack, completed)
+		for i, b := range buffers {
+			options, handler := uint(0), objc.Block(0)
+			if i == len(buffers)-1 {
+				handler = completed
+				if loop {
+					options = loops
+				}
+			}
+			v.player.Send(sel("scheduleBuffer:atTime:options:completionCallbackType:completionHandler:"), b, objc.ID(0), options, playedBack, handler)
+			b.Send(sel("release"))
+		}
 		completed.Release()
 		// A drained player still plays, and plays the buffer at once.
 		if at := scheduledAudioTime(startAt); at != 0 {

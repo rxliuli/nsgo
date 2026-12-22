@@ -12,6 +12,8 @@ const (
 	MaxSounds        = 64
 	MaxDecodedBytes  = 16 << 20
 	MaxSoundVoices   = 32
+	// MaxSoundFadeIn bounds a playback's FadeIn: the longest sound.
+	MaxSoundFadeIn = MaxSoundDuration
 )
 
 // The limits on the track a looping player decodes into memory to repeat it without a gap where the platform's streaming player cannot (Linux and the web): its encoded bytes and its decoded length. A larger or longer track streams through a decoder of its own on Linux and loops with a seek at its end on the web.
@@ -99,6 +101,8 @@ type AudioRequest struct {
 	Volume, Rate, Pan float32
 	// StartAt is AudioPlay's scheduled start in the engine clock's time.
 	StartAt time.Time
+	// FadeIn is AudioPlay's: the playback's gain ramps linearly from silence to its volume over this long from its first sample, at most MaxSoundFadeIn. Zero starts it at its volume.
+	FadeIn time.Duration
 	// Loop repeats a playback of a sound or a player. A player uses LoopStart and LoopEnd from AudioOpen, repeating from LoopStart once it reaches LoopEnd (AudioLoopEnd), and sends no AudioEnded while it loops.
 	Loop               bool
 	LoopStart, LoopEnd time.Duration
@@ -323,4 +327,50 @@ func AudioPanGains(pan float32) (left, right float32) {
 	default:
 		return float32(math.Cos(float64(pan) * math.Pi / 2)), 1
 	}
+}
+
+// SoundFadeFrames is how many frames of a sound at sampleRate a FadeIn of d spans for a playback at rate, as backends that fade the samples they queue count it: the ramp lasts d of output time at the rate the playback starts at.
+func SoundFadeFrames(d time.Duration, sampleRate float64, rate float32) int {
+	if d <= 0 || !(sampleRate > 0) || !(rate > 0) {
+		return 0
+	}
+	return int(math.Round(d.Seconds() * sampleRate * float64(rate)))
+}
+
+// FadeSoundIn scales the frames of pcm, interleaved with channels samples each, by a linear ramp of n frames of which pcm's first frame is frame from: frame from+i gets (from+i)/n, so frame 0 is silent, and frames from n on are left as they are.
+func FadeSoundIn(pcm []float32, channels, from, n int) {
+	if channels <= 0 {
+		return
+	}
+	for i := 0; i*channels < len(pcm) && from+i < n; i++ {
+		gain := float32(from+i) / float32(n)
+		for c := range channels {
+			if j := i*channels + c; j < len(pcm) {
+				pcm[j] *= gain
+			}
+		}
+	}
+}
+
+// SoundFadeHead is the start of a playback of pcm, interleaved with channels samples a frame, that fades in over n frames: a copy of its first n frames, faded, and the frame of pcm the playback goes on from after them. A playback that does not loop fades over at most the whole sound, rest being its length when nothing is left; one that loops repeats the sound through the head and goes on from where the head ends in it.
+func SoundFadeHead(pcm []float32, channels, n int, loop bool) (head []float32, rest int) {
+	if channels <= 0 {
+		return nil, 0
+	}
+	total := len(pcm) / channels
+	if n <= 0 || total == 0 {
+		return nil, 0
+	}
+	if !loop {
+		frames := min(n, total)
+		head = append([]float32(nil), pcm[:frames*channels]...)
+		FadeSoundIn(head, channels, 0, n)
+		return head, frames
+	}
+	head = make([]float32, 0, n*channels)
+	for len(head) < n*channels {
+		head = append(head, pcm[:min(total*channels, n*channels-len(head))]...)
+	}
+	FadeSoundIn(head, channels, 0, n)
+	return head, n % total
 }

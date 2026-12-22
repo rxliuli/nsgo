@@ -28,6 +28,8 @@ type SoundVoice struct {
 	Loop bool
 	// Muted starts the playback at zero volume, which its Playback's SetVolume can raise.
 	Muted bool
+	// FadeIn ramps the playback linearly from silence to its volume over this long from its first sample, so a sound that starts on a loud sample does not click. Zero starts it at its volume; a negative time is zero and one longer than driver.MaxSoundFadeIn (5 seconds) is that. Its Playback's SetVolume changes the volume the ramp leads to.
+	FadeIn time.Duration
 }
 
 // AudioError is why a sound or a player failed, named as NSH's codes, which follow the web's MediaError: the core's part of audio.Error, which apps use. A failure that says more is one wrapped with the platform's words, which errors.Is and errors.As find.
@@ -1005,7 +1007,7 @@ func (s *Sound) Play(v SoundVoice) *Playback {
 		b.playbacks[p.id] = p
 	}
 	req := driver.AudioRequest{Command: driver.AudioPlay, Playback: p.id, Volume: volume, Rate: rate, Pan: pan, StartAt: v.StartAt, Loop: v.Loop,
-		MaxPlaybacks: b.rt.audioState().limits.MaxPlaybacks, Restricted: b.key.restricted}
+		FadeIn: min(max(v.FadeIn, 0), driver.MaxSoundFadeIn), MaxPlaybacks: b.rt.audioState().limits.MaxPlaybacks, Restricted: b.key.restricted}
 	if b.evicted || b.reloading {
 		if b.evicted {
 			st := b.rt.audioState()

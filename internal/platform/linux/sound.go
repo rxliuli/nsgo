@@ -5,6 +5,7 @@ package linux
 import (
 	"cmp"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"math"
 	"slices"
@@ -374,6 +375,25 @@ type soundPlayback struct {
 	restricted     bool
 	paused         bool
 	remainingDelay time.Duration
+	// fade is how many frames of pcm the playback's FadeIn ramps over, and faded how many of its frames played before pcm, by an earlier voice that a pause or a rate or pan change replaced.
+	fade, faded int
+}
+
+// fadedPCM is pcm, the frames of the playback from frame from of its voice on, with the part of the playback's fade-in they hold applied to a copy, or pcm itself when they lie past it.
+func (p soundPlayback) fadedPCM(pcm []byte, from int) []byte {
+	at := p.faded + from
+	if at >= p.fade {
+		return pcm
+	}
+	out := slices.Clone(pcm)
+	for i := 0; at+i < p.fade && (i+1)*soundFrameBytes <= len(out); i++ {
+		gain := float32(at+i) / float32(p.fade)
+		for c := range soundFrameBytes / 4 {
+			j := i*soundFrameBytes + c*4
+			binary.LittleEndian.PutUint32(out[j:], math.Float32bits(math.Float32frombits(binary.LittleEndian.Uint32(out[j:]))*gain))
+		}
+	}
+	return out
 }
 
 // soundLoopAhead is how much of a looping voice stays queued past now.
@@ -389,9 +409,13 @@ func (v *soundVoice) copyEnd(n int64) time.Duration {
 func (v *soundVoice) fill(now time.Time) bool {
 	for v.copyEnd(v.copies) < now.Sub(v.started)+soundLoopAhead {
 		start, pcm := v.copyEnd(v.copies), v.play.pcm
+		from := 0
 		if v.copies == 0 {
 			pcm = pcm[v.play.skip*soundFrameBytes:]
+		} else {
+			from = int(v.copies)*(len(v.play.pcm)/soundFrameBytes) - v.play.skip
 		}
+		pcm = v.play.fadedPCM(pcm, from)
 		if !pushSoundBuffer(v.appsrc, pcm, uint64(start), v.copyEnd(v.copies+1)-start) {
 			return false
 		}
@@ -681,7 +705,7 @@ func (m *soundMixer) prepareVoice(play soundPlayback) (soundVoice, bool) {
 	}
 	defer gstObjectUnref(src)
 	duration := time.Duration(float64(soundDuration(play.pcm)) / float64(play.rate))
-	if !pushSound(src, play.pcm, 0, duration) {
+	if !pushSound(src, play.fadedPCM(play.pcm, 0), 0, duration) {
 		m.remove(voice)
 		return soundVoice{}, false
 	}

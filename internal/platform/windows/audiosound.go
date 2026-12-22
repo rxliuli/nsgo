@@ -66,6 +66,8 @@ type soundVoice struct {
 	restricted bool
 	// matrix is XAudio2's default output matrix into a mastering voice of two or more channels, one row of format.channels levels per output channel, which Voice.Pan scales; nil for a mono output, which takes no pan.
 	matrix []float32
+	// head is the native copy of a FadeIn's first frames that the playback submitted before its sound, freed once the voice has played it or goes.
+	head unsafe.Pointer
 }
 
 // xaBuffer is XAUDIO2_BUFFER. The zeroed tail represents the optional
@@ -232,20 +234,72 @@ func (s *soundOutput) play(id uint32, sound *winSound, request *driver.AudioRequ
 		}
 	}
 	voice := v.voice
+	// An idle voice has played its last head.
+	v.freeHead()
+	buffers, ok := v.fadeIn(sound, request)
+	if !ok {
+		voice.call(xaVoiceDestroy)
+		return false
+	}
 	buffer := xaBuffer{flags: xaEndOfStream, size: sound.size, data: sound.data}
 	if request.Loop {
 		// LoopCount follows PlayBegin, PlayLength, LoopBegin and LoopLength, whose zeros loop the whole buffer. The buffer stays queued until the voice stops, so the voice never goes idle on its own.
 		const loopInfinite = 255 // XAUDIO2_LOOP_INFINITE
 		binary.LittleEndian.PutUint32(buffer.tail[16:], loopInfinite)
+		buffers = append(buffers, buffer)
+	} else if len(buffers) == 0 {
+		buffers = append(buffers, buffer)
 	}
-	if failed(voice.callF(xaVoiceVolume, 1, f32(request.Volume), 0)) || failed(voice.callF(xaVoiceRate, 1, f32(request.Rate), 0)) || failed(s.pan(v, request.Pan)) ||
-		failed(voice.call(xaVoiceSubmit, uintptr(unsafe.Pointer(&buffer)), 0)) || failed(voice.call(xaVoiceStart, 0, 0)) {
+	ready := !failed(voice.callF(xaVoiceVolume, 1, f32(request.Volume), 0)) && !failed(voice.callF(xaVoiceRate, 1, f32(request.Rate), 0)) && !failed(s.pan(v, request.Pan))
+	for i := range buffers {
+		ready = ready && !failed(voice.call(xaVoiceSubmit, uintptr(unsafe.Pointer(&buffers[i])), 0))
+	}
+	if !ready || failed(voice.call(xaVoiceStart, 0, 0)) {
 		voice.call(xaVoiceDestroy)
+		v.freeHead()
 		return false
 	}
 	v.sound, v.playback, v.pan, v.paused, v.restricted = id, request.Playback, request.Pan, false, request.Restricted
 	s.voices = append(s.voices, v)
 	return true
+}
+
+// fadeIn is what a playback with a FadeIn submits ahead of the whole sound, which loops after them: a native copy of its first frames faded in, which v keeps as its head, and the rest of the sound from where the head ends in it, which ends the stream for a playback that does not loop. It is empty without a FadeIn, and false when there is no memory for the head.
+func (v *soundVoice) fadeIn(sound *winSound, request *driver.AudioRequest) ([]xaBuffer, bool) {
+	channels := int(sound.format.channels)
+	n := driver.SoundFadeFrames(request.FadeIn, float64(sound.format.rate), request.Rate)
+	if n <= 0 || channels == 0 || sound.size == 0 {
+		return nil, true
+	}
+	head, rest := driver.SoundFadeHead(unsafe.Slice((*float32)(sound.data), sound.size/4), channels, n, request.Loop)
+	v.head = coAlloc(uintptr(len(head) * 4))
+	if v.head == nil {
+		return nil, false
+	}
+	copy(unsafe.Slice((*float32)(v.head), len(head)), head)
+	buffers := []xaBuffer{{size: uint32(len(head) * 4), data: v.head}}
+	total := int(sound.size) / (4 * channels)
+	if rest == 0 || rest >= total {
+		if !request.Loop {
+			buffers[0].flags = xaEndOfStream
+		}
+		return buffers, true
+	}
+	// PlayBegin and PlayLength, in frames, play the sound from where the head leaves it.
+	tail := xaBuffer{size: sound.size, data: sound.data}
+	if !request.Loop {
+		tail.flags = xaEndOfStream
+	}
+	binary.LittleEndian.PutUint32(tail.tail[0:], uint32(rest))
+	binary.LittleEndian.PutUint32(tail.tail[4:], uint32(total-rest))
+	return append(buffers, tail), true
+}
+
+func (v *soundVoice) freeHead() {
+	if v.head != nil {
+		coTaskMemFree.Call(uintptr(v.head))
+		v.head = nil
+	}
 }
 
 // finish removes a voice's identity before reporting its completion, so a
@@ -260,6 +314,7 @@ func (s *soundOutput) finish(v *soundVoice) {
 
 func (s *soundOutput) retire(v soundVoice) {
 	v.voice.call(xaVoiceDestroy)
+	v.freeHead()
 	s.finish(&v)
 }
 
