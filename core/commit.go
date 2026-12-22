@@ -42,11 +42,15 @@ func (t *Tree) commit(shared bool) *driver.MountBatch {
 	t.rt.check()
 	if !t.changed {
 		t.activated = nil
+		t.instantBack = false
 		return nil
 	}
 	prevCommitting := t.rt.committing
 	t.rt.committing = true
-	defer func() { t.rt.committing = prevCommitting }()
+	defer func() {
+		t.rt.committing = prevCommitting
+		t.instantBack = false
+	}()
 	if t.remounting {
 		defer func() { t.remounting = false }()
 	}
