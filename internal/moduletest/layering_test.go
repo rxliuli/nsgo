@@ -70,6 +70,7 @@ var layers = []struct {
 	{"internal/fullmatrix", nil},
 	// Color space conversions are arithmetic on the standard library alone.
 	{"internal/colorspace", nil},
+	{"internal/appdirs", nil},
 	{"internal/appstartup", nil},
 	{"internal/appcast", nil},
 	{"internal/processstart", nil},
@@ -93,12 +94,12 @@ var layers = []struct {
 	{"core/internal/scheduler", nil},
 	{"core/internal/scroll", []string{"internal/driver"}},
 	{"core/internal/text", []string{"internal/driver"}},
-	{"core", []string{"core/internal/parse", "core/internal/scheduler", "core/internal/scroll", "core/internal/text", "internal/colorspace", "internal/crashreport", "internal/devtools", "internal/driver", "internal/layout", "internal/logging", "internal/platform/svgdecode", "internal/processstart", "internal/shader", "internal/shader/wgsl", "internal/shaderir"}},
+	{"core", []string{"core/internal/parse", "core/internal/scheduler", "core/internal/scroll", "core/internal/text", "internal/appdirs", "internal/colorspace", "internal/crashreport", "internal/devtools", "internal/driver", "internal/layout", "internal/logging", "internal/platform/svgdecode", "internal/processstart", "internal/shader", "internal/shader/wgsl", "internal/shaderir"}},
 	{"automation", []string{"core"}},
 	{"devtools/locales", []string{"core", "i18n"}},
 	// The in-app DevTools debug panel reads registered surfaces, commit records and diagnostics directly without depending on a dev server or ui components.
 	{"devtools", []string{"core", "devtools/locales", "internal/devtools", "internal/driver", "internal/logging"}},
-	{"internal/engine", []string{"core", "internal/driver", "internal/filelock", "internal/logging", "internal/testhost"}},
+	{"internal/engine", []string{"core", "internal/appdirs", "internal/driver", "internal/filelock", "internal/logging", "internal/testhost"}},
 	{"internal/testhost", []string{"core", "internal/driver"}},
 	{"internal/platform/android/runtime", nil},
 	{"internal/platform/applelog", nil},
@@ -241,7 +242,7 @@ var owned = map[string][]string{
 
 // portable lists the packages that build unchanged for every target: no
 // purego, syscall or unsafe.
-var portable = []string{"core", "core/internal/", "attest/appattest", "internal/automation", "internal/appcast", "internal/appstartup", "internal/brotli", "internal/colorspace", "internal/dev/locales", "internal/driver", "internal/keystroke", "internal/mimeinfo", "internal/layout", "internal/shader", "internal/shader/wgsl", "internal/shaderir/", "internal/engine",
+var portable = []string{"core", "core/internal/", "attest/appattest", "internal/automation", "internal/appcast", "internal/appdirs", "internal/appstartup", "internal/brotli", "internal/colorspace", "internal/dev/locales", "internal/driver", "internal/keystroke", "internal/mimeinfo", "internal/layout", "internal/shader", "internal/shader/wgsl", "internal/shaderir/", "internal/engine",
 	"internal/testhost", "internal/cldr", "internal/icumsg", "project", "targets", "base/", "ui/", "i18n", "keyboard", "mobile", "web", "audio", "devtools", "devtools/locales", "gameservices/verify", "gpu", "desktop", "desktop/locales", "icons/", "image/svg", "nsgotest", "updater", "updater/locales", "updater/updatekey", "internal/updatemanifest", "internal/updatepatch"}
 
 // unportable are the packages among portable's that reach the system: the
