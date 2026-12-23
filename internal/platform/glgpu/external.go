@@ -125,6 +125,7 @@ func (c *glGPUContext) importTexture(id driver.GPUID, desc *driver.GPUExternalTe
 	glErr := c.gl.GetError()
 	c.gl.BindTexture(gpuGLTexture2D, 0)
 	if glErr != 0 {
+		c.outOfMemory = c.outOfMemory || glErr == gpuGLOutOfMemory
 		c.gl.DeleteTexture(glID)
 		c.importer.DestroyImage(img)
 		return &glGPUError{code: driver.GPUErrorFailed, message: fmt.Sprintf("glEGLImageTargetTexture2DOES failed with GL error %#x", glErr)}
