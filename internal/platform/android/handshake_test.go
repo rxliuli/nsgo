@@ -48,6 +48,7 @@ func TestJavaHandshakeConstantsMatchGo(t *testing.T) {
 	checkInt("ENGINE_HANDSHAKE", 48)
 	checkInt("EXT_ENGINE_HANDSHAKE", 21)
 	checkInt("TEXT_BATCH", uint32(textBatch))
+	checkInt("TEXT_WORD_BREAK", uint32(textWordBreak))
 
 	checkBit := func(name string, want uint64) {
 		t.Helper()
@@ -77,6 +78,7 @@ func TestJavaHandshakeConstantsMatchGo(t *testing.T) {
 	checkBit("FEAT_EDIT_COMMAND", featEditCommand)
 	checkBit("FEAT_ASSET_PACKS", featAssetPacks)
 	checkBit("FEAT_COMMIT_COMPOSITION", featCommitComposition)
+	checkBit("FEAT_WORD_BREAK", featWordBreak)
 	checkInt("ASSET_PACKS_WATCH", assetPacksWatch)
 	checkInt("ASSET_PACKS_FETCH", assetPacksFetch)
 }
