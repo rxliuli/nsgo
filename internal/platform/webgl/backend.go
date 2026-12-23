@@ -62,6 +62,7 @@ type gl2SamplerPair struct {
 type gl2Pipeline struct {
 	prog          js.Value
 	vao           js.Value
+	rowsLoc       js.Value // glsl.RowsUniform's location, null in a program without one
 	desc          driver.GPUPipelineDesc
 	uniformBlocks []gl2UniformBlockSlot
 	samplerPairs  []gl2SamplerPair
@@ -982,6 +983,7 @@ func (b *Backend) createPipeline(id driver.GPUID, desc driver.GPUPipelineDesc) {
 	b.pipelines[id] = &gl2Pipeline{
 		prog:          prog,
 		vao:           vao,
+		rowsLoc:       gl.Call("getUniformLocation", prog, glsl.RowsUniform),
 		desc:          desc,
 		uniformBlocks: gl2Blocks(compiled.UniformBlocks),
 		samplerPairs:  gl2Pairs(compiled.SamplerPairs),
@@ -1162,6 +1164,10 @@ func (b *Backend) execPass(pass driver.GPUPass) {
 		}
 	}
 
+	rows := targetH
+	if !isSwapchain {
+		rows = glRowsDown
+	}
 	gl.Call("viewport", 0, 0, targetW, targetH)
 	gl.Call("depthRange", 0.0, 1.0)
 	gl.Call("disable", int(glScissorTest))
@@ -1225,12 +1231,12 @@ func (b *Backend) execPass(pass driver.GPUPass) {
 	for _, c := range pass.Commands {
 		switch c.Kind {
 		case driver.GPUCmdSetViewport:
-			gl.Call("viewport", int(c.F0), glViewportY(c.F1, c.F3, targetH), int(c.F2), int(c.F3))
+			gl.Call("viewport", int(c.F0), glViewportY(c.F1, c.F3, rows), int(c.F2), int(c.F3))
 			gl.Call("depthRange", float64(c.F4), float64(c.F5))
 
 		case driver.GPUCmdSetScissor:
 			gl.Call("enable", int(glScissorTest))
-			gl.Call("scissor", int(c.I0), glScissorY(c.I1, c.I3, targetH), int(c.I2), int(c.I3))
+			gl.Call("scissor", int(c.I0), glScissorY(c.I1, c.I3, rows), int(c.I2), int(c.I3))
 
 		case driver.GPUCmdSetPipeline:
 			p, ok := b.pipelines[c.ID]
@@ -1238,7 +1244,7 @@ func (b *Backend) execPass(pass driver.GPUPass) {
 				continue
 			}
 			activePipe = p
-			b.applyPipelineState(p)
+			b.applyPipelineState(p, rows)
 
 		case driver.GPUCmdSetBindGroup:
 			boundGroups[c.Slot] = gl2BoundGroup{id: c.ID, dynamicOffsets: c.DynamicOffsets}
@@ -1358,12 +1364,14 @@ func (b *Backend) execPass(pass driver.GPUPass) {
 	gl.Call("bindFramebuffer", int(glFramebuffer), b.target)
 }
 
-func (b *Backend) applyPipelineState(p *gl2Pipeline) {
+// applyPipelineState makes p current in a pass whose target's glsl.RowsUniform is rows.
+func (b *Backend) applyPipelineState(p *gl2Pipeline, rows int) {
 	gl := b.gl
 	gl.Call("useProgram", p.prog)
+	gl.Call("uniform1i", p.rowsLoc, rows)
 
 	// Face culling and winding order.
-	gl.Call("frontFace", int(glFrontFace(p.desc.Primitive.FrontFace)))
+	gl.Call("frontFace", int(glFrontFace(p.desc.Primitive.FrontFace, rows)))
 	if enabled, face := glCullFace(p.desc.Primitive.CullMode); enabled {
 		gl.Call("enable", int(glCullFaceEnable))
 		gl.Call("cullFace", int(face))
@@ -1598,20 +1606,12 @@ func (b *Backend) execReadTexture(op driver.GPUResourceOp) {
 	}
 	b.attachTextureToFBO(glFramebuffer, glColorAttachment0, tex, op.ReadbackRegion.MipLevel, layer)
 
-	isRenderTarget := tex.desc.Usage&driver.GPUTextureRenderAttachment != 0
-	glY := y
-	if isRenderTarget {
-		glY = max(texH-(y+rh), 0)
-	}
 	arr := js.Global().Get("Uint8Array").New(rw * rh * 4)
-	gl.Call("readPixels", x, glY, rw, rh, int(glRGBA), int(glUnsignedByte), arr)
+	gl.Call("readPixels", x, y, rw, rh, int(glRGBA), int(glUnsignedByte), arr)
 	gl.Call("bindFramebuffer", int(glFramebuffer), b.target)
 
 	pix := make([]byte, rw*rh*4)
 	js.CopyBytesToGo(pix, arr)
-	if isRenderTarget {
-		glFlipRowsRGBA(pix, rw, rh)
-	}
 	b.report(&driver.GPUEvent{
 		Kind:       driver.GPUEventReadback,
 		Generation: gen,

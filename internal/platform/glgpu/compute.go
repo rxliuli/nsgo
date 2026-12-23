@@ -408,9 +408,6 @@ func (c *glGPUContext) bindStorageImages(imgs []glStorageImageSlot, bindGroups m
 			access = gpuGLWriteOnly
 		}
 		c.compute.BindImageTexture(si.Slot, tex.glID, 0, false, 0, access, tex.internalFmt)
-		if access != gpuGLReadOnly {
-			tex.rendered = false
-		}
 	}
 }
 
